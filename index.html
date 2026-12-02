@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UPO News — Panel y ticker</title>
+<style>
+:root{--purple:#8b5cf6;--bg:#130f1d;--panel:#211a2d;--ink:#f8f5ff;--muted:#c4b5fd;--speed:24s;--barh:78px}
+*{box-sizing:border-box}body{margin:0;background:#0c0911;color:var(--ink);font:15px system-ui,Arial}
+header{padding:22px;background:linear-gradient(110deg,#24143b,#100d18);border-bottom:1px solid #503477}
+h1{margin:0;font-size:24px}header p{margin:6px 0 0;color:var(--muted)}
+main{max-width:1050px;margin:22px auto;padding:0 16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+section{background:var(--panel);border:1px solid #49345f;border-radius:14px;padding:16px}
+h2{font-size:17px;margin:0 0 14px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label{display:block;color:#ddd2f7;font-size:13px;margin:10px 0 5px}
+input,select,textarea,button{font:inherit;border-radius:8px;border:1px solid #5b4770;padding:9px;background:#130f1d;color:white}
+input[type=checkbox]{accent-color:var(--purple)}input[type=color]{padding:2px;width:46px;height:36px}
+button{cursor:pointer;background:#7042a0;border:0;font-weight:650}button.secondary{background:#40334e}button.danger{background:#873b65}
+textarea{width:100%;min-height:80px}input[type=text],input[type=url]{width:100%}
+.preview{grid-column:1/-1;padding:0;overflow:hidden;background:transparent;border:0}
+.ticker{height:var(--barh);display:flex;align-items:stretch;background:rgba(19,15,29,.96);border:1px solid var(--purple);border-radius:10px;overflow:hidden}
+.brand{background:var(--purple);padding:0 18px;display:flex;align-items:center;font-weight:800;white-space:nowrap}
+.viewport{overflow:hidden;display:flex;align-items:center;flex:1}.track{display:flex;align-items:center;white-space:nowrap;width:max-content;animation:scroll var(--speed) linear infinite}
+.track span{padding:0 28px;font-size:21px}.track b{color:#d8b4fe}.track i{font-style:normal;color:#c4b5fd;font-size:14px}
+@keyframes scroll{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+.status{font-size:12px;color:#c4b5fd;margin-top:9px}.item{padding:8px 0;border-bottom:1px solid #443451;font-size:13px}.item button{padding:4px 8px;margin-left:6px}
+small{color:#b8a9c9}.note{color:#c4b5fd;font-size:12px;line-height:1.5}
+@media(max-width:720px){main{grid-template-columns:1fr}.preview{grid-column:auto}.track span{font-size:16px}}
+</style></head>
+<body>
+<header><h1>UPO NEWS · Panel de control</h1><p>Un Podcast Ordinario — ticker personalizable para TikTok LIVE Studio</p></header>
+<main>
+<section>
+<h2>Diseño y movimiento</h2>
+<label>Nombre de la franja</label><input id="brand" value="ÚLTIMA HORA">
+<div class="row"><div><label>Color principal</label><input id="color" type="color" value="#8b5cf6"></div><div><label>Altura (px)</label><input id="height" type="number" min="44" max="150" value="78"></div><div><label>Velocidad (segundos)</label><input id="speed" type="number" min="8" max="90" value="24"></div></div>
+<label><input id="showSource" type="checkbox" checked> Mostrar fuente</label>
+<label><input id="paused" type="checkbox"> Pausar desplazamiento</label>
+<button id="apply">Aplicar diseño</button>
+</section>
+<section>
+<h2>Noticias automáticas (RSS)</h2>
+<label>URL del servicio RSS (Cloudflare Worker)</label><input id="api" type="url" placeholder="https://tu-worker.workers.dev">
+<label>Categorías</label>
+<div class="row" id="cats"></div>
+<label>Actualizar cada (minutos)</label><input id="minutes" type="number" min="2" max="60" value="10">
+<div class="row" style="margin-top:12px"><button id="refresh">Actualizar ahora</button><button class="secondary" id="auto">Activar automático</button></div>
+<div id="status" class="status">Sin conectar el servicio RSS. Puedes probar el ticker con titulares manuales.</div>
+<p class="note">Fuentes configuradas en el servicio: Reuters, BBC, NPR y Google News. Revisa cada titular y su fuente antes de leerlo al aire.</p>
+</section>
+<section>
+<h2>Titulares manuales</h2>
+<label>Escribe un titular</label><textarea id="headline" placeholder="Escribe aquí el titular que quieres mostrar..."></textarea>
+<label>Fuente o etiqueta (opcional)</label><input id="source" type="text" placeholder="Ej. Producción UPO">
+<button id="add" style="margin-top:10px">Añadir titular</button>
+<div id="list"></div>
+</section>
+<section>
+<h2>Salida para TikTok LIVE Studio</h2>
+<p>Publica esta página y añade su URL como fuente «Link» en TikTok LIVE Studio. Para separar el panel del ticker, abre el enlace con <code>?overlay=1</code> como URL de la fuente.</p>
+<p class="note">Esta primera versión guarda titulares y preferencias en este navegador. La URL pública y el servicio RSS se activan al desplegar los archivos incluidos en el paquete.</p>
+<button class="secondary" id="copy">Copiar URL del overlay</button>
+</section>
+<section class="preview">
+<div class="ticker"><div class="brand" id="brandView">ÚLTIMA HORA</div><div class="viewport"><div class="track" id="track"><span><b>UPO NEWS</b> · Añade titulares manuales o conecta tu servicio RSS.</span></div></div></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let headlines=[{title:"Bienvenido a UPO News. Añade titulares desde el panel de control.",source:"Un Podcast Ordinario"}],timer=null,autoOn=false;
+function render(){ $("track").innerHTML=(headlines.length?headlines:[{title:"Sin titulares disponibles",source:"UPO NEWS"}]).map(x=>`<span> <b>${esc(x.title)}</b> ${$("showSource").checked&&x.source?"<i> · "+esc(x.source)+"</i>":""} </span>`).join("");$("list").innerHTML=headlines.map((x,i)=>`<div class="item">${esc(x.title)} <small>— ${esc(x.source||"")}</small><button class="danger" data-i="${i}">Quitar</button></div>`).join("");$("list").querySelectorAll("button").forEach(b=>b.onclick=()=>{headlines.splice(+b.dataset.i,1);render()})}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$("add").onclick=()=>{let t=$("headline").value.trim();if(!t)return;headlines.push({title:t,source:$("source").value.trim()});$("headline").value="";render()};
+$("apply").onclick=()=>{document.documentElement.style.setProperty("--purple",$("color").value);document.documentElement.style.setProperty("--barh",$("height").value+"px");document.documentElement.style.setProperty("--speed",$("speed").value+"s");$("brandView").textContent=$("brand").value||"UPO NEWS";render()};
+$("paused").onchange=e=>{$("track").style.animationPlayState=e.target.checked?"paused":"running"};
+$("showSource").onchange=render;
+$("refresh").onclick=fetchNews;
+async function fetchNews(){let u=$("api").value.trim();if(!u){$("status").textContent="Introduce primero la URL de tu servicio RSS desplegado.";return}let cats=[...document.querySelectorAll("#cats input:checked")].map(x=>x.value);try{let r=await fetch(u+"?categories="+encodeURIComponent(cats.join(",")));if(!r.ok)throw Error("HTTP "+r.status);let d=await r.json();if(!Array.isArray(d.items))throw Error("Respuesta RSS no válida");headlines=d.items.slice(0,35).map(x=>({title:x.title,source:x.source||x.feed||"Fuente RSS"}));render();$("status").textContent="Actualizado: "+new Date().toLocaleTimeString()+" · "+headlines.length+" titulares"}catch(e){$("status").textContent="No se pudo actualizar: "+e.message}}
+$("auto").onclick=()=>{autoOn=!autoOn;if(timer)clearInterval(timer);if(autoOn){fetchNews();timer=setInterval(fetchNews,Math.max(2,+$("minutes").value||10)*60000);$("auto").textContent="Desactivar automático"}else{$("auto").textContent="Activar automático"}};
+$("copy").onclick=()=>navigator.clipboard.writeText(location.href.split("?")[0]+"?overlay=1");
+const categories=["Estados Unidos","Latinoamérica","Internacionales","Entretenimiento","Tecnología","Deportes"];
+$("cats").innerHTML=categories.map((c,i)=>`<label><input type="checkbox" value="${c}" ${i<3||i===4?"checked":""}> ${c}</label>`).join("");
+if(new URLSearchParams(location.search).has("overlay")){document.querySelector("header").style.display="none";document.querySelectorAll("main>section:not(.preview)").forEach(x=>x.style.display="none");document.querySelector("main").style.display="block";document.body.style.background="transparent";document.querySelector("main").style.margin="0";document.querySelector("main").style.padding="0";document.querySelector(".preview").style.display="block"}
+render();
+</script></body></html>
