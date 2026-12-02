@@ -21,7 +21,10 @@ textarea{width:100%;min-height:80px}input[type=text],input[type=url]{width:100%}
 .brand{background:var(--purple);padding:0 18px;display:flex;align-items:center;font-weight:800;white-space:nowrap}
 .viewport{overflow:hidden;display:flex;align-items:center;flex:1}.track{display:flex;align-items:center;white-space:nowrap;width:max-content;animation:scroll var(--speed) linear infinite}
 .track span{padding:0 28px;font-size:21px}.track b{color:#d8b4fe}.track i{font-style:normal;color:#c4b5fd;font-size:14px}
-@keyframes scroll{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+@@keyframes scroll{
+  from{transform:translateX(0)}
+  to{transform:translateX(-50%)}
+}
 .status{font-size:12px;color:#c4b5fd;margin-top:9px}.item{padding:8px 0;border-bottom:1px solid #443451;font-size:13px}.item button{padding:4px 8px;margin-left:6px}
 small{color:#b8a9c9}.note{color:#c4b5fd;font-size:12px;line-height:1.5}
 @media(max-width:720px){main{grid-template-columns:1fr}.preview{grid-column:auto}.track span{font-size:16px}}
@@ -64,20 +67,268 @@ small{color:#b8a9c9}.note{color:#c4b5fd;font-size:12px;line-height:1.5}
 <div class="ticker"><div class="brand" id="brandView">ÚLTIMA HORA</div><div class="viewport"><div class="track" id="track"><span><b>UPO NEWS</b> · Añade titulares manuales o conecta tu servicio RSS.</span></div></div></div>
 </section>
 </main>
+
 <script>
-const $=id=>document.getElementById(id);let headlines=[{title:"Bienvenido a UPO News. Añade titulares desde el panel de control.",source:"Un Podcast Ordinario"}],timer=null,autoOn=false;
-function render(){ $("track").innerHTML=(headlines.length?headlines:[{title:"Sin titulares disponibles",source:"UPO NEWS"}]).map(x=>`<span> <b>${esc(x.title)}</b> ${$("showSource").checked&&x.source?"<i> · "+esc(x.source)+"</i>":""} </span>`).join("");$("list").innerHTML=headlines.map((x,i)=>`<div class="item">${esc(x.title)} <small>— ${esc(x.source||"")}</small><button class="danger" data-i="${i}">Quitar</button></div>`).join("");$("list").querySelectorAll("button").forEach(b=>b.onclick=()=>{headlines.splice(+b.dataset.i,1);render()})}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-$("add").onclick=()=>{let t=$("headline").value.trim();if(!t)return;headlines.push({title:t,source:$("source").value.trim()});$("headline").value="";render()};
-$("apply").onclick=()=>{document.documentElement.style.setProperty("--purple",$("color").value);document.documentElement.style.setProperty("--barh",$("height").value+"px");document.documentElement.style.setProperty("--speed",$("speed").value+"s");$("brandView").textContent=$("brand").value||"UPO NEWS";render()};
-$("paused").onchange=e=>{$("track").style.animationPlayState=e.target.checked?"paused":"running"};
-$("showSource").onchange=render;
-$("refresh").onclick=fetchNews;
-async function fetchNews(){let u=$("api").value.trim();if(!u){$("status").textContent="Introduce primero la URL de tu servicio RSS desplegado.";return}let cats=[...document.querySelectorAll("#cats input:checked")].map(x=>x.value);try{let r=await fetch(u+"?categories="+encodeURIComponent(cats.join(",")));if(!r.ok)throw Error("HTTP "+r.status);let d=await r.json();if(!Array.isArray(d.items))throw Error("Respuesta RSS no válida");headlines=d.items.slice(0,35).map(x=>({title:x.title,source:x.source||x.feed||"Fuente RSS"}));render();$("status").textContent="Actualizado: "+new Date().toLocaleTimeString()+" · "+headlines.length+" titulares"}catch(e){$("status").textContent="No se pudo actualizar: "+e.message}}
-$("auto").onclick=()=>{autoOn=!autoOn;if(timer)clearInterval(timer);if(autoOn){fetchNews();timer=setInterval(fetchNews,Math.max(2,+$("minutes").value||10)*60000);$("auto").textContent="Desactivar automático"}else{$("auto").textContent="Activar automático"}};
-$("copy").onclick=()=>navigator.clipboard.writeText(location.href.split("?")[0]+"?overlay=1");
-const categories=["Estados Unidos","Latinoamérica","Internacionales","Entretenimiento","Tecnología","Deportes"];
-$("cats").innerHTML=categories.map((c,i)=>`<label><input type="checkbox" value="${c}" ${i<3||i===4?"checked":""}> ${c}</label>`).join("");
-if(new URLSearchParams(location.search).has("overlay")){document.querySelector("header").style.display="none";document.querySelectorAll("main>section:not(.preview)").forEach(x=>x.style.display="none");document.querySelector("main").style.display="block";document.body.style.background="transparent";document.querySelector("main").style.margin="0";document.querySelector("main").style.padding="0";document.querySelector(".preview").style.display="block"}
+const $ = id => document.getElementById(id);
+
+let headlines = [{
+  title: "Bienvenido a UPO NEWS",
+  source: "Un Podcast Ordinario"
+}];
+
+let timer = null;
+let autoOn = false;
+let overlayTimer = null;
+
+const params = new URLSearchParams(location.search);
+const overlayMode = params.has("overlay");
+
+const categories = [
+  "Estados Unidos",
+  "Latinoamérica",
+  "Internacionales",
+  "Entretenimiento",
+  "Tecnología",
+  "Deportes"
+];
+
+$("cats").innerHTML = categories.map((c, i) =>
+  `<label><input type="checkbox" value="${c}"
+  ${i < 3 || i === 4 ? "checked" : ""}> ${c}</label>`
+).join("");
+
+$("api").value =
+  "https://upo-news-feed.anuar-urbina-04.workers.dev";
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+function render() {
+  const items = headlines.length
+    ? headlines
+    : [{title:"Esperando noticias...",source:"UPO NEWS"}];
+
+  const group = items.map(x =>
+    `<span><b>${esc(x.title)}</b>${
+      $("showSource").checked && x.source
+      ? `<i> · ${esc(x.source)}</i>` : ""
+    }</span>`
+  ).join("");
+
+  // Dos copias para conseguir desplazamiento continuo.
+  $("track").innerHTML = group + group;
+
+  $("list").innerHTML = headlines.map((x, i) =>
+    `<div class="item">
+      ${esc(x.title)}
+      <small> — ${esc(x.source || "")}</small>
+      <button class="danger" data-i="${i}">Quitar</button>
+    </div>`
+  ).join("");
+
+  $("list").querySelectorAll("button").forEach(b => {
+    b.onclick = () => {
+      headlines.splice(Number(b.dataset.i), 1);
+      render();
+    };
+  });
+}
+
+function applyDesign() {
+  document.documentElement.style.setProperty(
+    "--purple", $("color").value
+  );
+
+  document.documentElement.style.setProperty(
+    "--barh", $("height").value + "px"
+  );
+
+  document.documentElement.style.setProperty(
+    "--speed", $("speed").value + "s"
+  );
+
+  $("brandView").textContent =
+    $("brand").value || "UPO NEWS";
+
+  $("track").style.animationPlayState =
+    $("paused").checked ? "paused" : "running";
+
+  render();
+}
+
+$("apply").onclick = applyDesign;
+
+$("paused").onchange = e => {
+  $("track").style.animationPlayState =
+    e.target.checked ? "paused" : "running";
+};
+
+$("showSource").onchange = render;
+
+$("add").onclick = () => {
+  const title = $("headline").value.trim();
+  if (!title) return;
+
+  headlines.push({
+    title,
+    source: $("source").value.trim()
+  });
+
+  $("headline").value = "";
+  render();
+};
+
+async function fetchNews() {
+  const worker = $("api").value.trim();
+
+  if (!worker) {
+    $("status").textContent = "Falta la URL del servicio RSS.";
+    return;
+  }
+
+  const selected = [
+    ...document.querySelectorAll("#cats input:checked")
+  ].map(x => x.value);
+
+  try {
+    const url = new URL(worker);
+
+    // IMPORTANTE: el Worker espera "categorias".
+    url.searchParams.set("categorias", selected.join(","));
+
+    const response = await fetch(url.toString(), {
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+
+    const data = await response.json();
+
+    if (!Array.isArray(data.items)) {
+      throw new Error("Respuesta RSS no válida");
+    }
+
+    headlines = data.items
+      .filter(x => x.title)
+      .slice(0, 60)
+      .map(x => ({
+        title: x.title,
+        source: x.source || x.feed || "Noticias"
+      }));
+
+    render();
+
+    $("status").textContent =
+      "Actualizado: " +
+      new Date().toLocaleTimeString() +
+      " · " + headlines.length + " titulares";
+
+  } catch (error) {
+    $("status").textContent =
+      "Error al actualizar: " + error.message;
+  }
+}
+
+$("refresh").onclick = fetchNews;
+
+$("auto").onclick = () => {
+  autoOn = !autoOn;
+
+  if (timer) clearInterval(timer);
+
+  if (autoOn) {
+    fetchNews();
+
+    timer = setInterval(
+      fetchNews,
+      Math.max(2, Number($("minutes").value) || 10) * 60000
+    );
+
+    $("auto").textContent = "Desactivar automático";
+    $("status").textContent = "Actualización automática activada.";
+  } else {
+    $("auto").textContent = "Activar automático";
+    $("status").textContent = "Actualización automática detenida.";
+  }
+};
+
+// Crear URL independiente para TikTok LIVE Studio.
+$("copy").onclick = async () => {
+  const url = new URL(location.href);
+  url.search = "";
+
+  const selected = [
+    ...document.querySelectorAll("#cats input:checked")
+  ].map(x => x.value);
+
+  url.searchParams.set("overlay", "1");
+  url.searchParams.set("worker", $("api").value.trim());
+  url.searchParams.set("categorias", selected.join(","));
+  url.searchParams.set("minutos", $("minutes").value || "10");
+  url.searchParams.set("marca", $("brand").value);
+  url.searchParams.set("color", $("color").value);
+  url.searchParams.set("altura", $("height").value);
+  url.searchParams.set("velocidad", $("speed").value);
+  url.searchParams.set("fuente", $("showSource").checked ? "1" : "0");
+
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    $("status").textContent = "URL del ticker copiada correctamente.";
+  } catch {
+    $("status").textContent = "No se pudo copiar la URL.";
+  }
+};
+
+// Configuración independiente del ticker.
+if (overlayMode) {
+  document.querySelector("header").style.display = "none";
+
+  document.querySelectorAll("main>section:not(.preview)")
+    .forEach(x => x.style.display = "none");
+
+  document.querySelector("main").style.display = "block";
+  document.body.style.background = "transparent";
+  document.querySelector("main").style.margin = "0";
+  document.querySelector("main").style.padding = "0";
+
+  document.querySelector(".preview").style.display = "block";
+
+  $("api").value = params.get("worker") || $("api").value;
+  $("brand").value = params.get("marca") || "ÚLTIMA HORA";
+  $("color").value = params.get("color") || "#8b5cf6";
+  $("height").value = params.get("altura") || "78";
+  $("speed").value = params.get("velocidad") || "24";
+  $("minutes").value = params.get("minutos") || "10";
+
+  $("showSource").checked = params.get("fuente") !== "0";
+
+  const selected = (params.get("categorias") ||
+    "Estados Unidos,Latinoamérica,Internacionales,Tecnología")
+    .split(",");
+
+  document.querySelectorAll("#cats input").forEach(input => {
+    input.checked = selected.includes(input.value);
+  });
+
+  applyDesign();
+
+  // El overlay consulta directamente al Worker.
+  fetchNews();
+
+  overlayTimer = setInterval(
+    fetchNews,
+    Math.max(2, Number($("minutes").value) || 10) * 60000
+  );
+}
+
 render();
-</script></body></html>
+</script>
